@@ -1,4 +1,4 @@
-name: Build and Push to GHCR
+name: Build, Scan and Push to GHCR
 
 on:
   push:
@@ -9,11 +9,35 @@ permissions:
   packages: write
 
 jobs:
-  build-and-push:
+  build-scan-and-push:
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le code du dépôt
         uses: actions/checkout@v6
+
+      - name: Configurer Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Définir le tag en minuscules
+        id: img
+        run: echo "tag=ghcr.io/${{ github.repository }}:latest" | tr '[:upper:]' '[:lower:]' >> "$GITHUB_OUTPUT"
+
+      - name: Builder l'image localement pour le scan
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          load: true
+          push: false
+          tags: ${{ steps.img.outputs.tag }}
+
+      - name: Scanner l'image avec Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.img.outputs.tag }}
+          format: 'table'
+          exit-code: '0'
+          severity: 'CRITICAL,HIGH'
 
       - name: Se connecter à GitHub Container Registry (ghcr.io)
         uses: docker/login-action@v4
@@ -22,17 +46,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Configurer Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Formater le tag en minuscules
-        id: tag_step
-        run: echo "value=ghcr.io/${{ github.repository }}:latest" | tr '[:upper:]' '[:lower:]' >> "$GITHUB_OUTPUT"
-
-      - name: Builder et publier l'image Docker
+      - name: Publier l'image Docker
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           push: true
-          tags: ${{ steps.tag_step.outputs.value }}
+          tags: ${{ steps.img.outputs.tag }}
