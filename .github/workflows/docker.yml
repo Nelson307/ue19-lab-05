@@ -25,10 +25,14 @@ jobs:
       - name: Configurer Docker Buildx
         uses: docker/setup-buildx-action@v4
 
+      - name: Formater le tag en minuscules
+        id: tag_step
+        run: echo "value=ghcr.io/${{ github.repository }}:latest" | tr '[:upper:]' '[:lower:]' >> "$GITHUB_OUTPUT"
+
       - name: Builder et publier l'image Docker
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           push: true
-          tags: ${{ format('ghcr.io/{0}:latest', github.repository) }}
+          tags: ${{ steps.tag_step.outputs.value }}
